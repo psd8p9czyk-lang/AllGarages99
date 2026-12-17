@@ -2,8 +2,10 @@
 
 一个给 **VODKA + VISE** 环境用的车位容量扩展插件：把基础车库的容量扩展成 **99 格**。
 
-> 本仓库只包含插件、安装脚本和文字说明，**不包含任何游戏文件、游戏截图或游戏资源**。
+> 本仓库只包含插件、安装脚本、文字说明和原创示意图，**不包含任何游戏文件、游戏截图或游戏资源**。
 > 仅限离线单人环境使用；请遵守你所在地的法律与软件许可。
+
+![AllGarages99 — every garage → 99 spots; up to 1000+ total](assets/banner.png)
 
 ## 它有什么效果
 
@@ -112,6 +114,16 @@ A：重新运行一次 `Install.bat` 即可覆盖成最新版本；旧文件会�
 **Q：如何确认我安装的是新版？**
 A：看日志里的 `places expanded: 25 of 27 rows now have 99 spot points`。旧版没有这一行。
 
+## 预览（原创示意图，不是游戏截图）
+
+不需要读英文，也能从图上看出这个 MOD 做什么：**车停在车库里 + 99 / 车库 + 最多 1000+ 总车位**。
+
+![Before: 1 car per garage. After: 99 spots. Test save 9 → 695 and registration unlocked](assets/gallery-1-before-after.png)
+
+![One-click install: download, run Install.bat, play](assets/gallery-2-install.png)
+
+![Tested: 99 spots each, 9 → 695 in our save, vehicle registered, existing saves work](assets/gallery-3-tested.png)
+
 ## 已知限制
 
 - 99 个额外车位点是**复用该车库第一个车位的坐标**生成的。容量、登记、送车 App 按 99 工作；但进入停了很多车的车库时，多出来的车辆模型可能会叠在第一个车位附近。真实铺开 99 个互不重叠的站位需要每个车库各自的坐标，属于后续可改进项。
@@ -128,9 +140,11 @@ A：看日志里的 `places expanded: 25 of 27 rows now have 99 spot points`。�
 | `Uninstall.bat` / `Uninstall.ps1` | 一键卸载（移到 `.disabled\`） |
 | `Check.bat` / `Check.ps1` | 读日志并判断是否生效 |
 | `Common.ps1` | 上面脚本共用的小工具 |
+| `assets/` | 原创英文示意图：横幅、图标、3 张画廊图（不是游戏截图） |
 | `README.md` | 本说明 |
 | `LICENSE` | 本项目脚本/文档的开源许可（MIT） |
 | `THIRD_PARTY_NOTICES.txt` | 第三方致谢与许可（MinHook、社区研究项目） |
+| `.portwatch` | PortWatch 目录的仓库归属验证行 |
 
 ## English (short)
 
@@ -140,9 +154,15 @@ A：看日志里的 `places expanded: 25 of 27 rows now have 99 spot points`。�
 
 **Manual install:** copy `AllGarages99.asi` into `<runner>\plugins\`.
 
-**Requirements:** Windows 10/11 x64, VODKA 0.7.7, VISE 0.6.0+ with its ViceHook bridge. This repository contains **no game files, no game images and no game assets**. Offline single-player use only. Back up your save first.
+**Requirements:** Windows 10/11 x64, VODKA 0.7.7, VISE 0.6.0+ with its ViceHook bridge. This repository contains **no game files, no game screenshots and no game assets**; the graphics in `assets/` are original English illustrations. Offline single-player use only. Back up your save first.
 
 **Known limitation:** the extra 99 spot points reuse the first spot's position; stored cars may overlap visually inside a garage, while capacity/registration/delivery work as 99. The in-game vehicle list still caps its display at 40 entries.
+
+## PortWatch
+
+This repository's PortWatch listing verification token:
+
+portwatch-verify-qldmyg9c9dyi
 
 ## License / credits
 
