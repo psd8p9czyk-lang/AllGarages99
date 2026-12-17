@@ -1,0 +1,151 @@
+# AllGarages99
+
+一个给 **VODKA + VISE** 环境用的车位容量扩展插件：把基础车库的容量扩展成 **99 格**。
+
+> 本仓库只包含插件、安装脚本和文字说明，**不包含任何游戏文件、游戏截图或游戏资源**。
+> 仅限离线单人环境使用；请遵守你所在地的法律与软件许可。
+
+## 它有什么效果
+
+- 所有基础车库的容量 → **99 格**（不是只改某一个车库）
+- 原存档实测：车库总容量从 **9** 变成 **695**
+- 登记界面原本显示“9/9 已存放”导致无法登记；安装后会变成 **9/695**，登记解锁
+- **实测成功登记**了一辆车，并正常自动存档
+- 没有菜单、没有热键、不需要配置；启动后约 1–2 秒自动生效
+
+## 需要什么
+
+| 需要 | 说明 |
+| --- | --- |
+| Windows 10 / 11 x64 | 本插件只提供 Windows x64 版本 |
+| VODKA 启动器 | 已在 **0.7.7** 上验证；其他版本不保证 |
+| VISE 0.6.0 或更高 | 需要它的 ViceHook 兼容桥。确认 runner 根目录里有 `vise_core.dll`，并且 `ViceHook.dll` 在根目录、`compat\` 或 `plugins\` 之一 |
+| runner 有 `plugins\` 文件夹 | 插件就放在这里 |
+
+本插件不包含 VISE 或 VODKA。如果你还没有安装 VISE，请先按 VISE 的说明装好它；没有 VISE 兼容桥时插件不会加载。
+
+## 一键安装（推荐，不需要 AI、不需要命令行、不需要管理员）
+
+1. **完全退出** VODKA 和游戏（不是最小化，而是退出）。
+2. 在 GitHub 本仓库右侧打开 **Releases**，下载最新版本的 zip。
+3. 把 zip **解压到任意普通文件夹**（不要直接在压缩包里双击运行）。
+4. 双击 **`Install.bat`**。
+   - 它会自动查找常见的 VODKA 安装位置（例如 `D:\Vodka`），也会识别正在运行的 VODKA 启动器位置。
+   - 如果找到多个目录，会让你输入序号选择。
+   - 如果找不到，会让你选择 runner 根目录（选那个里面有 `plugins`、`vise_core.dll`、`ViceHook.dll` 的文件夹）。
+   - 也可以直接把 runner 文件夹拖到 `Install.bat` 上。
+5. 看到绿色的“**安装成功！**”后，启动 VODKA、载入你的存档。
+6. 等约 1–2 秒，打开 `<runner>\plugins\AllGarages99.log`，应能看到：
+   ```
+   places expanded: ... 99 spot points
+   all base garage layouts expanded to 99 spots
+   ```
+   出现这两行就代表已经生效。
+7. 打开登记/车库界面，看“已存放”的总数：原来是 9/9 的话，现在应该是 **9/695**；登记按钮会从锁定变成可用。
+
+> 第一次使用前，建议先把存档文件夹复制一份做备份。
+
+## 不想用安装脚本？手动安装
+
+1. 关闭游戏。
+2. 把 `AllGarages99.asi` 复制到：
+   ```
+   <runner>\plugins\AllGarages99.asi
+   ```
+3. 启动 VODKA、载入存档即可。不需要改任何配置文件。
+
+如果 VODKA 安装在 `Program Files` 等受保护目录，复制文件时可能需要右键“以管理员身份运行”。
+
+## 卸载 / 关闭
+
+- 最简单：双击 **`Uninstall.bat`**，自动查找 runner 并把插件移到 `plugins\.disabled\`。
+- 或手动：关闭游戏，把 `plugins\AllGarages99.asi` 改名成 `AllGarages99.asi.disabled`（或直接删掉）。
+- 重启 VODKA 后容量恢复原版。
+- 备注：`AllGarages99.log`、`.bak-时间` 备份文件可以手动删；不影响卸载。
+
+## 检查是否生效
+
+双击 **`Check.bat`**：它会找 runner、读日志，并直接告诉你“已生效 / 未加载 / 版本不匹配”。
+
+也可以手动打开：
+```
+<runner>\plugins\AllGarages99.log
+```
+
+正常日志应该包含：
+```
+places expanded: 25 of 27 rows now have 99 spot points
+all base garage layouts expanded to 99 spots
+```
+真正登记时还会出现：
+```
+chunking garage id=... with 103 spots
+```
+
+## 常见问题
+
+**Q：双击 Install.bat 一闪而过 / 看不到字？**
+A：请从解压后的文件夹里运行，不要从压缩包里直接运行。也可以打开 PowerShell，输入：
+```powershell
+powershell -ExecutionPolicy Bypass -File "你的解压目录\Install.ps1"
+```
+
+**Q：提示“检测到游戏正在运行”？**
+A：这不是安装失败：先把游戏完全退出（不是最小化），再重新双击 `Install.bat`。
+
+**Q：提示“没有检测到 VISE”或“没有检测到 ViceHook 兼容桥”？**
+A：当前 runner 没有安装/没有加载 VISE，或 VISE 版本过旧。先装好 VISE 0.6.0+，并确认 `ViceHook.dll` 在 runner 根目录、`compat\` 或 `plugins\` 之一，再运行安装器。
+
+**Q：安装成功但游戏里容量没变？**
+A：
+1. 先确认装好后**重启了 VODKA**，并载入了存档；
+2. 双击 `Check.bat`，看日志里有没有 `places expanded`；
+3. 如果日志有 `game code does not match`：说明当前游戏版本暂不支持，插件会自动关闭，请等待更新；
+4. 确认 `AllGarages99.asi` 确实在 `<runner>\plugins\` 里。
+
+**Q：会改我的存档/会覆盖别的 MOD 吗？**
+A：插件不改存档文件，也不会修改其他插件。只在 `<runner>\plugins\` 新增 `AllGarages99.asi`，并在覆盖同名旧版时留一个 `.bak-时间` 备份。所有改动都在内存中进行。
+
+**Q：之前装的旧版已经很卡/容量没变？**
+A：重新运行一次 `Install.bat` 即可覆盖成最新版本；旧文件会被备份。
+
+**Q：如何确认我安装的是新版？**
+A：看日志里的 `places expanded: 25 of 27 rows now have 99 spot points`。旧版没有这一行。
+
+## 已知限制
+
+- 99 个额外车位点是**复用该车库第一个车位的坐标**生成的。容量、登记、送车 App 按 99 工作；但进入停了很多车的车库时，多出来的车辆模型可能会叠在第一个车位附近。真实铺开 99 个互不重叠的站位需要每个车库各自的坐标，属于后续可改进项。
+- 游戏自身的车辆列表最多列 40 辆；本插件把容量提到 695，但列表 UI 仍受它自己的限制。
+- 这是 WIP（还在早期）：移除插件后，额外车位里的车会怎样未验证。**先备份存档**，重要车辆不要一次全停进新格子。
+- 只适用于当前验证过的环境；游戏或启动器更新后，如果函数地址变化，插件会自动关闭并在日志里说明，不会强行修改。
+
+## 文件清单
+
+| 文件 | 用途 |
+| --- | --- |
+| `AllGarages99.asi` | 插件本体（复制到 `plugins\` 的就是它） |
+| `Install.bat` / `Install.ps1` | 一键安装（自动找目录、备份旧版、复制、校验） |
+| `Uninstall.bat` / `Uninstall.ps1` | 一键卸载（移到 `.disabled\`） |
+| `Check.bat` / `Check.ps1` | 读日志并判断是否生效 |
+| `Common.ps1` | 上面脚本共用的小工具 |
+| `README.md` | 本说明 |
+| `LICENSE` | 本项目脚本/文档的开源许可（MIT） |
+| `THIRD_PARTY_NOTICES.txt` | 第三方致谢与许可（MinHook、社区研究项目） |
+
+## English (short)
+
+**AllGarages99** expands every base garage to **99 spots** for VODKA + VISE (ViceHook bridge). Verified on VODKA 0.7.7 + VISE 0.6.0.
+
+**Install:** close the game, download the latest zip from **Releases**, extract it, and run `Install.bat`. It finds the runner automatically (or asks you to choose its root folder containing `plugins`, `vise_core.dll` and `ViceHook.dll`). After launching and loading a save, check `<runner>\plugins\AllGarages99.log` for `places expanded` and `all base garage layouts expanded to 99 spots`. `Check.bat` verifies the installation. `Uninstall.bat` disables it.
+
+**Manual install:** copy `AllGarages99.asi` into `<runner>\plugins\`.
+
+**Requirements:** Windows 10/11 x64, VODKA 0.7.7, VISE 0.6.0+ with its ViceHook bridge. This repository contains **no game files, no game images and no game assets**. Offline single-player use only. Back up your save first.
+
+**Known limitation:** the extra 99 spot points reuse the first spot's position; stored cars may overlap visually inside a garage, while capacity/registration/delivery work as 99. The in-game vehicle list still caps its display at 40 entries.
+
+## License / credits
+
+- Installer, scripts and documentation: MIT — see `LICENSE`.
+- Third-party components and research credits: see `THIRD_PARTY_NOTICES.txt`.
+- This project is not affiliated with or endorsed by any game publisher or platform.
