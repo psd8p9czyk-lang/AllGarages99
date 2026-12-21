@@ -48,8 +48,16 @@ constexpr HookInfo kFreePlaces{0x2B214B0, "free places", 9, 0x1C9765A5486CD103ul
     // Game start: it makes the room for all registered cars from the "sizes" table entry
     // named 0xC5CAFB2C, which is 40.  ViceGarage 0.3.2 raises that entry to 400 and this
     // hook does the same, so more than 40 registered vehicles can live in the save.
-    constexpr HookInfo kMakeCarRoom{0x5D19040, "make car room", 12, 0xA2FF9985F8913E36ull};
-    constexpr uint32_t kSizes = 0xABBEEF0, kCarRoom = 0x7ED5610, kCarRoomName = 0xC5CAFB2C;
+        constexpr HookInfo kMakeCarRoom{0x5D19040, "make car room", 12, 0xA2FF9985F8913E36ull};
+        constexpr uint32_t kSizes = 0xABBEEF0, kCarRoom = 0x7ED5610, kCarRoomName = 0xC5CAFB2C;
+        // "我的载具" empty-card filler: gamemodes func_23B642 calls
+        // _CONDITION_IS_ACTIVE(0xC95E7E5E) at 0x23B9F2 and 0x23BF63 to decide whether to
+        // append an `_isEmpty=1` placeholder card when fewer than 2 personal cars exist.
+        // Selecting that placeholder writes through a bogus count and crashes at
+        // larp-image+0x22FA017.  Force this one condition false at its evaluator so no
+        // empty card is added (personal=0 still has a fallback, tested separately).
+        constexpr HookInfo kCondActive{0xFCE80, "condition active", 12, 0x6856DA8D070B439Eull};
+        constexpr uint32_t kEmptyCardCondition = 0xC95E7E5Eu;
 
 // The places table is where the game keeps each car park's real point list: the spot points that give the
 // garage its capacity, and the sign/entrance points. It is an in-place table {rows, count} at g_base + 0x7BD5BE8.
@@ -771,7 +779,7 @@ uint32_t hk_taken(void* list, void* a, uint8_t* car) {
         return nullptr;
     }
 
-    void hk_make_car_room() {
+        void hk_make_car_room() {
         constexpr uint32_t kWanted = 400;
         uint32_t* size = find_car_room_size();
         const uint32_t had = size ? *size : 0;
@@ -780,12 +788,19 @@ uint32_t hk_taken(void* list, void* a, uint8_t* car) {
         uint8_t* room = nullptr;
         uint32_t now = 0;
         if (copy_mem(&room, g_base + kCarRoom, 8) && room) copy_mem(&now, room + 0xC, 4);
-        logf("car room: %u registered cars now, instead of %u (size entry %s)", now, had, size ? "found" : "MISSING");
-    }
+            logf("car room: %u registered cars now, instead of %u (size entry %s)", now, had, size ? "found" : "MISSING");
+        }
+
+        bool (*o_cond_active)(uint32_t) = nullptr;
+        bool hk_cond_active(uint32_t hash) {
+            if (hash == kEmptyCardCondition) return false;  // no empty "我的载具" card -> no 0x22FA017
+            return o_cond_active(hash);
+        }
 
 bool install_hooks() {
         if (!untouched(kFindPlace) || !untouched(kFreeSpots) || !untouched(kPickSpot) || !untouched(kNoteTaken) ||
-            !untouched(kBuildList) || !untouched(kFreePlaces) || !untouched(kMakeCarRoom) || g_base[kExitPlaces] == 0xE9) {
+            !untouched(kBuildList) || !untouched(kFreePlaces) || !untouched(kMakeCarRoom) || !untouched(kCondActive) ||
+            g_base[kExitPlaces] == 0xE9) {
         logf("game code does not match the supported build (hook checksum mismatch); mod is off");
         return false;
     }
@@ -804,8 +819,9 @@ bool install_hooks() {
               {&kPickSpot, reinterpret_cast<void*>(&hk_pick), reinterpret_cast<void**>(&o_pick)},
                   {&kNoteTaken, reinterpret_cast<void*>(&hk_taken), reinterpret_cast<void**>(&o_taken)},
                   {&kBuildList, reinterpret_cast<void*>(&hk_build), reinterpret_cast<void**>(&o_build)},
-                  {&kFreePlaces, reinterpret_cast<void*>(&hk_free), reinterpret_cast<void**>(&o_free)},
-                  {&kMakeCarRoom, reinterpret_cast<void*>(&hk_make_car_room), reinterpret_cast<void**>(&o_make_car_room)}};
+                      {&kFreePlaces, reinterpret_cast<void*>(&hk_free), reinterpret_cast<void**>(&o_free)},
+                      {&kMakeCarRoom, reinterpret_cast<void*>(&hk_make_car_room), reinterpret_cast<void**>(&o_make_car_room)},
+                      {&kCondActive, reinterpret_cast<void*>(&hk_cond_active), reinterpret_cast<void**>(&o_cond_active)}};
     for (auto& h : hs) {
         MH_STATUS e = MH_CreateHook(g_base + h.info->at, h.to, h.was);
         if (e == MH_OK) e = MH_EnableHook(g_base + h.info->at);
@@ -813,9 +829,11 @@ bool install_hooks() {
             logf("cannot hook %s: %s", h.info->name, MH_StatusToString(e));
             return false;
         }
-        logf("hooked %s at +0x%X", h.info->name, h.info->at);
-    }
-        if (!o_exit) {
+            logf("hooked %s at +0x%X", h.info->name, h.info->at);
+        }
+        logf("empty-card filler: condition 0x%08X forced false (no _isEmpty card, avoids 0x22FA017)",
+             kEmptyCardCondition);
+            if (!o_exit) {
             if (MH_CreateHook(g_base + kExitPlaces, reinterpret_cast<void*>(&hk_exit), reinterpret_cast<void**>(&o_exit)) != MH_OK ||
                 MH_EnableHook(g_base + kExitPlaces) != MH_OK) {
                 logf("cannot hook exit places at +0x%X", kExitPlaces);

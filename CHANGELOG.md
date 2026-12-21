@@ -1,5 +1,26 @@
 # Changelog
 
+## v1.0.4 — 2026-12-22
+
+### Fixed — selecting the blank "我的载具" card crashed at `larp-image+0x22FA017`
+- Root cause: with fewer than 2 personal cars, game script `gamemodes func_23B642` calls
+  `_CONDITION_IS_ACTIVE(0xC95E7E5E)` at `0x23B9F2` / `0x23BF63`; while that condition is
+  true it appends an `_isEmpty=1` placeholder card to the personal list. Moving the
+  cursor onto that placeholder crashes in the phone event code at `0x22FA017`
+  (bogus vector count `0x90D2AD7C`; signature of 3DM ISSUE-3).
+- Fix: hook the condition evaluator `larp-image+0xFCE80` and return **false** for that
+  single hash `0xC95E7E5E` (12-byte checksum `0x6856DA8D070B439E`); all other condition
+  hashes go to the original.  With the condition false the game no longer appends the
+  blank card: the list goes from real personal cars straight to 车库.
+- Verified on the empty-card reproduction save (`new40-41`, 41 rows, D:\Vodka\data):
+  opened 我的载具, no "空" card, moved around the list — no crash; user confirmed the
+  problem is solved.  `crashes.log` mtime stayed 02:38:15 (pre-fix), game closed at
+  02:45 without a new crash.
+- Build: `AllGarages99.asi` 182,784 B, SHA256
+  `01799B3D9F3E1ED961DC455FEB546957E8C11E7C01BA492CB1AEA19EF52C4D78`.
+- Note: the fallback branch at `0x23BF87` can still add a blank card when there are
+  **zero** personal cars at all; the reported case (1 personal car + 空卡) is fixed.
+
 ## v1.0.3 — 2026-12-22
 
 ### Added — the real 40-car ceiling is now 400

@@ -1,13 +1,14 @@
-﻿# AllGarages99 source (v1.0.3)
+# AllGarages99 source (v1.0.4)
 
-allgarages.cpp is the full plugin source (v1.0.3). CMakeLists.txt expects MinHook at
+allgarages.cpp is the full plugin source (v1.0.4). CMakeLists.txt expects MinHook at
 ../third_party/minhook and MSVC x64.
 
 Built with Visual Studio 2022 BuildTools (MSBuild 17.14) x64 Release:
-AllGarages99.asi 182272 bytes, SHA256 E9C2EF87723BD300F640585CBA239A9D3C4FF5B5A4F569C60B30EC83220C88C9.
+AllGarages99.asi 182784 bytes, SHA256 01799B3D9F3E1ED961DC455FEB546957E8C11E7C01BA492CB1AEA19EF52C4D78.
 
-v1.0.3 adds the 40 -> 400 registered-car limit hook (`make car room`, larp-image+0x5D19040,
-size-table entry 0xC5CAFB2C, capacity at room+0xC), raises the retained/detailed state
-caps to 120, and drops the experimental _REMOVE_VEHICLE_CACHED_STATE bypass.
+v1.0.4 adds the empty-card fix: hook the condition evaluator at larp-image+0xFCE80 and
+force condition hash 0xC95E7E5E false, so gamemodes func_23B642 no longer appends an
+_isEmpty=1 placeholder card (selecting it crashed at +0x22FA017).
+v1.0.3 adds the 40 -> 400 registered-car limit hook and removes the experimental bypass.
 
-See ../CHANGELOG.md for the v1.0.3 fixes and verified 41-row / 99-row tests.
+See ../CHANGELOG.md for details and verified tests.
