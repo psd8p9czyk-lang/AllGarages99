@@ -132,6 +132,14 @@ bool copy_mem(void* d, const void* s, size_t n) {
         return false;
     }
 }
+bool write_float(float* p, float v) {
+    __try {
+        *p = v;
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
 uint8_t* alloc_mem(size_t n) {
     return static_cast<uint8_t*>(VirtualAlloc(nullptr, n, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
 }
@@ -636,10 +644,18 @@ uint32_t relay(Relay* r, void* spot) {
     // wins, call the real callback, then mark it chosen.
     constexpr uint32_t kIsNearest = 0x2B24190;
     if (r->one && r->to->self) {
-        float* nearest = reinterpret_cast<float*>(static_cast<uint8_t*>(r->to->self) + 8);
-        *nearest = FLT_MAX;
-        show();
-        *nearest = -1.0f;
+        // self+8 is a POINTER to the nearest-distance float (game code: rax=[rcx+8];
+        // vmovss xmm1,[rax]; ... vmovss [rax],xmm0).  Writing FLT_MAX at self+8 itself
+        // corrupts that pointer (crashed at larp-image+0x2B241A1 reading 0x6d7f7fffff
+        // while registering a vehicle).  Read the pointer, then reset/write its float.
+        float* nearest = nullptr;
+        if (copy_mem(&nearest, static_cast<uint8_t*>(r->to->self) + 8, 8) && nearest != nullptr) {
+            write_float(nearest, FLT_MAX);
+            show();
+            write_float(nearest, -1.0f);
+        } else {
+            show();
+        }
     } else {
         show();
     }
@@ -648,7 +664,12 @@ uint32_t relay(Relay* r, void* spot) {
 }
 void hk_spots(uint32_t id, uint32_t a, uint32_t b, void* each) {
     constexpr uint32_t kIsNearest = 0x2B24190;
-    Relay r{static_cast<Each*>(each), static_cast<Each*>(each)->code == g_base + kIsNearest, false};
+    // Only our expanded garages (more than kMost points) use the one-spot nearest rule.
+    // Vanilla small garages keep their normal behaviour (ViceGarage's oursFirst idea).
+    uint16_t total = 0;
+    uint8_t* place = o_find(id);
+    const bool expandedGarage = place != nullptr && copy_mem(&total, place + kPointCount, 2) && total > kMost;
+    Relay r{static_cast<Each*>(each), expandedGarage && static_cast<Each*>(each)->code == g_base + kIsNearest, false};
     each_part(id, r.one ? 1 : kRoom, [&] {
         Each mine = *r.to;
         mine.self = &r;

@@ -1,4 +1,14 @@
-# Changelog
+﻿# Changelog
+
+## v1.0.2 — 2026-12-21
+
+### Fixed
+- **Vehicle registration crash `0xC0000005` at `larp-image+0x2B241A1` (read `0x6d7f7fffff`) right after `chunking garage id=0x6B73F22B with 103 spots`.**
+  - Root cause: in `relay()`'s one/nearest branch, `self+8` was treated as a `float` and directly overwritten with `FLT_MAX`. The game's kIsNearest callback (`0x2B24190`) actually does `rax=[rcx+8]` — `self+8` is a **pointer to the nearest-distance float** — then `vmovss xmm1,[rax]`. Writing at `self+8` corrupted that pointer to `0x6d7f7fffff` and the game crashed reading it. This path is only used when the game searches for the nearest free spot (vehicle registration / claiming), not when loading a save or listing garages.
+  - Fix: read the `float*` stored at `self+8` and write `FLT_MAX` / `-1.0f` through it (same as ViceGarage's `winNearest`), with SEH-guarded `write_float`.
+  - Also restrict the one-spot nearest rule to our expanded garages (`total spots > kMost`), leaving vanilla small garages on the normal path.
+  - Build: `AllGarages99.asi` 180,736 B, SHA256 `78EDA4070EE21CD1BC43B517279AB5CCF81558C47E99D07CAF36FEF37A3207CE`.
+  - Installed and verified in VODKA 0.9.0 + user save; after startup expansion, a registration/search pass hit six 103-spot garages without a crash (old ASI crashed at the first one). Full report: `allgarages99/ISSUE-2-登记车辆崩溃-诊断与修复-20261221.md`.
 
 ## v1.0.1 — 2026-12-21
 
@@ -51,3 +61,4 @@
 - Includes one-click `Install.bat` / `Uninstall.bat` / `Check.bat` for Windows.
 - No game files, images or assets in the repository.
 - Verified: stored-capacity counter 9 → 695; registration unlocked and one vehicle registered successfully on VODKA 0.7.7 + VISE 0.6.0.
+

@@ -1,5 +1,7 @@
-# AllGarages99
+﻿# AllGarages99
 
+
+> **v1.0.2（2026-12-21）登记车辆崩溃修复**：`relay()` 的 one/nearest 分支把 `self+8` 当成 float 直接写 `FLT_MAX`，实际它是指向最近距离的 `float*` 指针（游戏 `0x2B24190` 做 `rax=[rcx+8]; vmovss xmm1,[rax]`），导致指针变成 `0x6d7f7fffff`、登记车辆时 0xC0000005 崩溃。现在先解引用指针；并且只对扩展过的 99 车位车库使用 one-spot 最近规则。
 一个给 **VODKA + VISE** 环境用的车位容量扩展插件：把基础车库的容量扩展成 **99 格**。
 
 > **v1.0.1（2026-12-21）紧急修复**：① 用报告人的 `data.rar` 复现了第五章读档崩溃（`0x80000003 at +0x2B2258F`，与报告人 crashes.log 同栈），定位到 "tower" 场景（place id `0xE8E19F36`，由车库 id `0x01C675FB` 查找）被扩展成 114 个点后被游戏一个未 hook 的直接扫描函数扫崩；现在保留该行原版 21 个点（这座塔楼车库不扩到 99，其余 24 行照常 99），报告人存档已实测可正常进游戏且不崩。② 不再写死 `items/prices` 行数，修复升级 VISE 0.9 / 其他模组改变行数后"只显示 99 车位、旧车不消失、登记不了、日志没有 `all base garage layouts expanded to 99 spots`"的分支。详见 [CHANGELOG.md](CHANGELOG.md)。升级请完全退出游戏后覆盖 `AllGarages99.asi`。
@@ -172,3 +174,4 @@ portwatch-verify-qldmyg9c9dyi
 - Installer, scripts and documentation: MIT — see `LICENSE`.
 - Third-party components and research credits: see `THIRD_PARTY_NOTICES.txt`.
 - This project is not affiliated with or endorsed by any game publisher or platform.
+
