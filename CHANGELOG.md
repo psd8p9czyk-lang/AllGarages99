@@ -1,4 +1,44 @@
-﻿# Changelog
+# Changelog
+
+## v1.0.3 — 2026-12-22
+
+### Added — the real 40-car ceiling is now 400
+- **40 → 400 registered-car limit.**  The 40-car wall was not the stored-state array (the
+  50→99 cap patch from v1.0.3-dev stays, now raised to 120) but the game's own pool for
+  registered cars: at startup `larp-image+0x5D19040` reads the size-table entry named
+  `0xC5CAFB2C` (=40) and builds the room (`g_base+0x7ED5610`, capacity at `+0xC`) from it.
+  We hook that function, set the size entry to **400** before calling the original, and
+  log `car room: 400 registered cars now, instead of 40 (size entry found)`.
+  (Same mechanism ViceGarage 0.3.2 uses; discovered via its v0.3.2 source.)
+- **No ViceGarage needed.**  The hook lives in AllGarages99 itself; with it the old
+  experimental `_REMOVE_VEHICLE_CACHED_STATE` `ret` bypass was **removed**: the game's
+  tracker now holds all stored cars, so nothing is trimmed after 3 seconds.
+- **State caps raised 50 → 120** (`+0x4AA2CC1` `0x32→0x78`, `+0x4A98D57` / `+0x4ABDC74`
+  `0x31→0x77`) so 99 cars + the empty placeholder state fit.
+
+### Verified
+- Save built with SaveGarage's add path: **41 rows** then **99 rows** (99 vehicles, 100
+  records incl. the placeholder; 97 in garages + 2 in storage; Allander included).
+- Load with the 400 hook: stored-state **count=100**, cap=141, **no drop** in the
+  3-second reconciliation window (81/81 samples at count=100); garage layouts 24 of 27
+  rows → 99 spot points (tower exception unchanged).
+- Autosave after loading 99 rows: **vehicles=99, records=100, problem=None**
+  (`v2128`, `v2129` with bypass; `v2131`, `v2132` on the clean build).
+- Reload of the 99-row save → count=100 → autosave again 99 rows (recorded `v2130`).
+- Reload of 41-row save also stable; autosave 41 rows.
+- Final cleaned build (E9C2EF87, no ITEMCAP probes / no bypass code): 64/64 samples
+  count=100, cap=141 → autosave **v2138 = 99 rows, records 100, problem=None**.
+- Build: `AllGarages99.asi` **182,272 B**, SHA256
+  `E9C2EF87723BD300F640585CBA239A9D3C4FF5B5A4F569C60B30EC83220C88C9`.
+- Installed and verified in VODKA 0.9.0 + VISE 0.9, game build 1.0.2.1.
+
+### Notes / warnings
+- With more than 40 registered cars, **do not load the save without AllGarages99**:
+  the vanilla game only has room for 40.
+- The v1.0.2 registration probe crash fix (0x2B241A1) and the v1.0.1 tower exception
+  are unchanged.
+- This release covers the car-count / storage expansion; the unrelated empty-card
+  0x22FA017 crash is not changed here.
 
 ## v1.0.2 — 2026-12-21
 
@@ -61,4 +101,3 @@
 - Includes one-click `Install.bat` / `Uninstall.bat` / `Check.bat` for Windows.
 - No game files, images or assets in the repository.
 - Verified: stored-capacity counter 9 → 695; registration unlocked and one vehicle registered successfully on VODKA 0.7.7 + VISE 0.6.0.
-

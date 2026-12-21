@@ -44,7 +44,12 @@ constexpr HookInfo kPickSpot{0x2B22FA0, "pick spot", 12, 0x045AA609D2BDB0DEull};
 constexpr HookInfo kNoteTaken{0x2B231F0, "note taken", 12, 0xDA89586B4CCC3501ull};
 constexpr HookInfo kBuildList{0x1EC5750, "build places", 12, 0x045AA609D2BDB0DEull};
 constexpr HookInfo kFreePlaces{0x2B214B0, "free places", 9, 0x1C9765A5486CD103ull};
-constexpr uint32_t kExitPlaces = 0x2ABFE80;  // checked for an E9 jmp only
+    constexpr uint32_t kExitPlaces = 0x2ABFE80;  // checked for an E9 jmp only
+    // Game start: it makes the room for all registered cars from the "sizes" table entry
+    // named 0xC5CAFB2C, which is 40.  ViceGarage 0.3.2 raises that entry to 400 and this
+    // hook does the same, so more than 40 registered vehicles can live in the save.
+    constexpr HookInfo kMakeCarRoom{0x5D19040, "make car room", 12, 0xA2FF9985F8913E36ull};
+    constexpr uint32_t kSizes = 0xABBEEF0, kCarRoom = 0x7ED5610, kCarRoomName = 0xC5CAFB2C;
 
 // The places table is where the game keeps each car park's real point list: the spot points that give the
 // garage its capacity, and the sign/entrance points. It is an in-place table {rows, count} at g_base + 0x7BD5BE8.
@@ -696,14 +701,91 @@ uint32_t hk_taken(void* list, void* a, uint8_t* car) {
     return o_taken(list, a, car);
 }
 
-bool untouched(const HookInfo& h) {
-    uint8_t b[16] = {};
-    return copy_mem(b, g_base + h.at, h.len) && checksum(b, h.len) == h.sum;
-}
+    bool untouched(const HookInfo& h) {
+        uint8_t b[16] = {};
+        return copy_mem(b, g_base + h.at, h.len) && checksum(b, h.len) == h.sum;
+    }
+
+    // v1.0.3: the kept / detailed stored-vehicle-state lists are capped at 50 entries.
+    // Three immediate comparisons enforce it; raise them to 99 so a 99-car garage can be
+    // persisted.  Bytes verified against larp-image-b99f876b... (build 0x6AF783D4):
+    //   0x4AA2CBF  cmp ebp, 0x32 ; jge fail   (detailed state)
+    //   0x4A98D55  cmp eax, 0x31 ; jle ok     (update kept state)
+    //   0x4ABDC72  cmp eax, 0x31 ; jg  fail   (add stored state, full mask)
+    struct CapPatch {
+        uint32_t at;
+        uint8_t was, now;
+        const char* name;
+    };
+    constexpr CapPatch kCapPatches[] = {
+        {0x4AA2CC1, 0x32, 0x78, "detailed stored-state cap 50->120"},
+        {0x4A98D57, 0x31, 0x77, "update kept-state cap 50->120"},
+        {0x4ABDC74, 0x31, 0x77, "add kept-state cap 50->120"},
+    };
+    bool install_cap_patches() {
+        bool ok = true;
+        for (const CapPatch& p : kCapPatches) {
+            uint8_t cur = 0;
+            if (!copy_mem(&cur, g_base + p.at, 1) || cur != p.was) {
+                logf("cap patch %s: unexpected byte 0x%02X at +0x%X", p.name, static_cast<unsigned>(cur), p.at);
+                ok = false;
+                continue;
+            }
+            DWORD old = 0;
+            if (!VirtualProtect(g_base + p.at, 1, PAGE_EXECUTE_READWRITE, &old)) {
+                logf("cap patch %s: VirtualProtect failed (%lu)", p.name, GetLastError());
+                ok = false;
+                continue;
+            }
+            g_base[p.at] = p.now;
+            FlushInstructionCache(GetCurrentProcess(), g_base + p.at, 1);
+            DWORD old2 = 0;
+            VirtualProtect(g_base + p.at, 1, old, &old2);
+            logf("cap patch: %s at +0x%X 0x%02X->0x%02X", p.name, p.at, p.was, p.now);
+        }
+        return ok;
+    }
+
+    // ---- 40 -> 400 registered-car limit (found through ViceGarage 0.3.2) ----
+    struct SizeNode {
+        uint32_t name, size;
+        SizeNode* next;
+    };
+    void (*o_make_car_room)() = nullptr;
+
+    uint32_t* find_car_room_size() {
+        uint8_t* sizes = nullptr;
+        if (!copy_mem(&sizes, g_base + kSizes, 8) || !sizes) return nullptr;
+        SizeNode** lists = nullptr;
+        uint32_t n = 0;
+        if (!copy_mem(&lists, sizes + 8, 8) || !lists || !copy_mem(&n, sizes + 0x10, 4) || !n) return nullptr;
+        uint8_t* node = nullptr;
+        if (!copy_mem(&node, reinterpret_cast<uint8_t*>(lists) + size_t(kCarRoomName % n) * 8, 8) || !node) return nullptr;
+        for (int i = 0; i < 100000 && node; i++) {
+            uint32_t nm = 0, sz = 0;
+            uint8_t* next = nullptr;
+            if (!copy_mem(&nm, node, 4) || !copy_mem(&sz, node + 4, 4) || !copy_mem(&next, node + 8, 8)) return nullptr;
+            if (nm == kCarRoomName) return reinterpret_cast<uint32_t*>(node + 4);
+            node = next;
+        }
+        return nullptr;
+    }
+
+    void hk_make_car_room() {
+        constexpr uint32_t kWanted = 400;
+        uint32_t* size = find_car_room_size();
+        const uint32_t had = size ? *size : 0;
+        if (size && had && had < kWanted) *size = kWanted;
+        if (o_make_car_room) o_make_car_room();
+        uint8_t* room = nullptr;
+        uint32_t now = 0;
+        if (copy_mem(&room, g_base + kCarRoom, 8) && room) copy_mem(&now, room + 0xC, 4);
+        logf("car room: %u registered cars now, instead of %u (size entry %s)", now, had, size ? "found" : "MISSING");
+    }
 
 bool install_hooks() {
-    if (!untouched(kFindPlace) || !untouched(kFreeSpots) || !untouched(kPickSpot) || !untouched(kNoteTaken) ||
-        !untouched(kBuildList) || !untouched(kFreePlaces) || g_base[kExitPlaces] == 0xE9) {
+        if (!untouched(kFindPlace) || !untouched(kFreeSpots) || !untouched(kPickSpot) || !untouched(kNoteTaken) ||
+            !untouched(kBuildList) || !untouched(kFreePlaces) || !untouched(kMakeCarRoom) || g_base[kExitPlaces] == 0xE9) {
         logf("game code does not match the supported build (hook checksum mismatch); mod is off");
         return false;
     }
@@ -720,9 +802,10 @@ bool install_hooks() {
     H hs[] = {{&kFindPlace, reinterpret_cast<void*>(&hk_find), reinterpret_cast<void**>(&o_find)},
               {&kFreeSpots, reinterpret_cast<void*>(&hk_spots), reinterpret_cast<void**>(&o_spots)},
               {&kPickSpot, reinterpret_cast<void*>(&hk_pick), reinterpret_cast<void**>(&o_pick)},
-              {&kNoteTaken, reinterpret_cast<void*>(&hk_taken), reinterpret_cast<void**>(&o_taken)},
-              {&kBuildList, reinterpret_cast<void*>(&hk_build), reinterpret_cast<void**>(&o_build)},
-              {&kFreePlaces, reinterpret_cast<void*>(&hk_free), reinterpret_cast<void**>(&o_free)}};
+                  {&kNoteTaken, reinterpret_cast<void*>(&hk_taken), reinterpret_cast<void**>(&o_taken)},
+                  {&kBuildList, reinterpret_cast<void*>(&hk_build), reinterpret_cast<void**>(&o_build)},
+                  {&kFreePlaces, reinterpret_cast<void*>(&hk_free), reinterpret_cast<void**>(&o_free)},
+                  {&kMakeCarRoom, reinterpret_cast<void*>(&hk_make_car_room), reinterpret_cast<void**>(&o_make_car_room)}};
     for (auto& h : hs) {
         MH_STATUS e = MH_CreateHook(g_base + h.info->at, h.to, h.was);
         if (e == MH_OK) e = MH_EnableHook(g_base + h.info->at);
@@ -732,22 +815,26 @@ bool install_hooks() {
         }
         logf("hooked %s at +0x%X", h.info->name, h.info->at);
     }
-    if (!o_exit) {
-        if (MH_CreateHook(g_base + kExitPlaces, reinterpret_cast<void*>(&hk_exit), reinterpret_cast<void**>(&o_exit)) != MH_OK ||
-            MH_EnableHook(g_base + kExitPlaces) != MH_OK) {
-            logf("cannot hook exit places at +0x%X", kExitPlaces);
+        if (!o_exit) {
+            if (MH_CreateHook(g_base + kExitPlaces, reinterpret_cast<void*>(&hk_exit), reinterpret_cast<void**>(&o_exit)) != MH_OK ||
+                MH_EnableHook(g_base + kExitPlaces) != MH_OK) {
+                logf("cannot hook exit places at +0x%X", kExitPlaces);
+                return false;
+            }
+            logf("hooked exit places at +0x%X", kExitPlaces);
+        }
+        if (!install_cap_patches()) {
+            logf("cap patches failed; mod is off");
             return false;
         }
-        logf("hooked exit places at +0x%X", kExitPlaces);
+        return true;
     }
-    return true;
-}
 
-bool tables_ready() {
-    uint8_t *items = nullptr, *prices = nullptr;
-    int ni = 0, np = 0;
-    return get_table(kItems, items, ni) && get_table(kPrices, prices, np) && ni >= 1000 && np >= 1000;
-}
+    bool tables_ready() {
+        uint8_t *items = nullptr, *prices = nullptr;
+        int ni = 0, np = 0;
+        return get_table(kItems, items, ni) && get_table(kPrices, prices, np) && ni >= 1000 && np >= 1000;
+    }
 
 DWORD WINAPI worker(void* module) {
     init_log();
@@ -790,8 +877,8 @@ DWORD WINAPI worker(void* module) {
         FreeLibraryAndExitThread(static_cast<HMODULE>(module), 0);
         return 0;
     }
-    bool loggedOnce = false;
-    int lastNi = -1, lastNp = -1;
+        bool loggedOnce = false;
+        int lastNi = -1, lastNp = -1;
     DWORD lastCountLog = 0;
     DWORD lastRawLog = 0, lastApplyAttempt = 0;
     int lastApplyNi = -1, lastApplyNp = -1;
@@ -802,9 +889,9 @@ DWORD WINAPI worker(void* module) {
             uint8_t* prows = nullptr;
             const bool gotI = get_table(kItems, irows, ni);
             const bool gotP = get_table(kPrices, prows, np);
-            if (gotI && gotP) {
-                const DWORD now = GetTickCount();
-                if (ni != lastNi || np != lastNp || now - lastCountLog > 5000) {
+                if (gotI && gotP) {
+                    const DWORD now = GetTickCount();
+                    if (ni != lastNi || np != lastNp || now - lastCountLog > 5000) {
                     logf("tables items=%d prices=%d", ni, np);
                     lastNi = ni;
                     lastNp = np;
