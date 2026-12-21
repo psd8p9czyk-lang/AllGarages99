@@ -10,6 +10,7 @@
 #include <cstdarg>
 #include <algorithm>
 #include <vector>
+#include <cfloat>
 #include "MinHook.h"
 
 namespace {
@@ -342,6 +343,8 @@ bool expand_places_core() {
     int places = 0, expanded = 0;
     for (int i = 0; i < n; i++) {
         uint8_t* row = mine + size_t(i) * kPlaceStride;
+        uint32_t pid = 0;
+        copy_mem(&pid, row, 4);
         uint8_t* pts = nullptr;
         uint8_t cw[4] = {};
         if (!copy_mem(&pts, row + kPlacePoints, 8) || !copy_mem(cw, row + kPlacePointCount, 4)) continue;
@@ -371,10 +374,35 @@ bool expand_places_core() {
             }
         }
         if (spots == 0) {
-            free_mem(raw);
+            // Keep this row's original point count, but OWN its point buffer.  Previously we left the
+            // row pointing at the game's old places table.  The game may free that table after we swap
+            // our copy in (or on a later rebuild); then looking up this place returned a valid row with
+            // a dangling 21-point array.  On the reporter's save the game looks up exactly such a row
+            // (0x01C675FB, 21 points, no slotid_vehicle_* names) while the UI initialises, and hit
+            // 0x80000003 at larp-image+0x2B2258F in the hash-table helper after reading freed data.
+            // Copying the points into our own allocation keeps them alive as long as our table is in use.
+            uint8_t* keep = raw;
+            if (copy_mem(row + kPlacePoints, &keep, 8)) {
+                logf("place row %d id=0x%08X kept points=%d spots=0 (owned copy)", i, pid, c);
+            } else {
+                free_mem(raw);
+            }
             continue;
         }
         places++;
+        // The "tower" place (0xE8E19F36, looked up by garage id 0x01C675FB) is scanned directly by
+        // an unhooked game routine (0x2B243D0) during the save load.  That routine handled the original
+        // 21 points (6 spots + 15 other points) but crashes with 0x80000003 at +0x2B2258F once this
+        // row is expanded to 114 points.  The reporter's Chapter-5 crash is exactly this call.  Leave
+        // this one non-base place at its original size; the 24 base-garage rows still get 99.
+        if (pid == 0xE8E19F36) {
+            uint8_t* keep = raw;
+            if (copy_mem(row + kPlacePoints, &keep, 8))
+                logf("place row %d id=0x%08X left at %d points (tower: game scans it directly; expanding crashes)", i, pid, c);
+            else
+                free_mem(raw);
+            continue;
+        }
         const int total = 99 + static_cast<int>(others.size());
         uint8_t* out = alloc_mem(size_t(total) * 0x40);
         if (!out) {
@@ -588,20 +616,40 @@ struct Each {
 };
 struct Relay {
     Each* to;
+    bool one;
     bool stopped;
 };
 uint32_t relay(Relay* r, void* spot) {
     uint32_t more = 0;
-    if (r->to->self)
-        more = reinterpret_cast<uint32_t (*)(void*, void*)>(r->to->code)(r->to->self, spot);
-    else
-        more = reinterpret_cast<uint32_t (*)(void*)>(r->to->code)(spot);
-    if (!(more & 0xFF)) r->stopped = true;
+    auto show = [&] {
+        if (r->to->self)
+            more = reinterpret_cast<uint32_t (*)(void*, void*)>(r->to->code)(r->to->self, spot);
+        else
+            more = reinterpret_cast<uint32_t (*)(void*)>(r->to->code)(spot);
+    };
+    // The game calls the free-spots iterator with this callback when it wants the nearest free spot
+    // for a car (see the kIsNearest address in ViceGarage's published research).  In that mode the
+    // callback reads a float at self+8 and walks a candidate structure; feeding it all 100+ copies of
+    // our first spot made the caller hit an internal assertion on saves with many stored cars
+    // (0x80000003 at larp-image+0x2B2258F, the issue #1 Chapter-5 crash).  Show it one spot per
+    // garage only, as ViceGarage does for its own 99-spot garages: reset the distance so this spot
+    // wins, call the real callback, then mark it chosen.
+    constexpr uint32_t kIsNearest = 0x2B24190;
+    if (r->one && r->to->self) {
+        float* nearest = reinterpret_cast<float*>(static_cast<uint8_t*>(r->to->self) + 8);
+        *nearest = FLT_MAX;
+        show();
+        *nearest = -1.0f;
+    } else {
+        show();
+    }
+    if (r->one || !(more & 0xFF)) r->stopped = true;
     return more;
 }
 void hk_spots(uint32_t id, uint32_t a, uint32_t b, void* each) {
-    Relay r{static_cast<Each*>(each), false};
-    each_part(id, kRoom, [&] {
+    constexpr uint32_t kIsNearest = 0x2B24190;
+    Relay r{static_cast<Each*>(each), static_cast<Each*>(each)->code == g_base + kIsNearest, false};
+    each_part(id, r.one ? 1 : kRoom, [&] {
         Each mine = *r.to;
         mine.self = &r;
         mine.code = reinterpret_cast<void*>(&relay);
