@@ -118,7 +118,7 @@ A：看日志里的 `places expanded: 25 of 27 rows now have 99 spot points`。�
 
 ## 预览（原创示意图，不是游戏截图）
 
-不需要读英文，也能从图上看出这个 MOD 做什么：**车停在车库里 + 99 / 车库 + 最多 1000+ 总车位**。
+
 
 ![Before: 1 car per garage. After: 99 spots. Test save 9 → 695 and registration unlocked](assets/gallery-1-before-after.png)
 
