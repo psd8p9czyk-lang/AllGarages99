@@ -11,7 +11,7 @@
 
 ## 它有什么效果
 
-- 所有基础车库的容量 → **99 格**（不是只改某一个车库）
+- 所有基础车库的容量 → **99 格**（不是只改某一个车库；**tower 场景车库除外**，它因游戏直接扫描限制保持原版，见 v1.0.1 说明）
 - 原存档实测：车库总容量从 **9** 变成 **695**
 - 登记界面原本显示“9/9 已存放”导致无法登记；安装后会变成 **9/695**，登记解锁
 - **实测成功登记**了一辆车，并正常自动存档
@@ -22,8 +22,8 @@
 | 需要 | 说明 |
 | --- | --- |
 | Windows 10 / 11 x64 | 本插件只提供 Windows x64 版本 |
-| VODKA 启动器 | 已在 **0.7.7** 上验证；其他版本不保证 |
-| VISE 0.6.0 或更高 | 需要它的 ViceHook 兼容桥。确认 runner 根目录里有 `vise_core.dll`，并且 `ViceHook.dll` 在根目录、`compat\` 或 `plugins\` 之一 |
+| VODKA 启动器 | v1.0.1 已在 **0.8.1** 上实测；**0.9.0-rc.2** 已验证能加载（首次启动需补 shader）；0.7.7 是 v1.0.0 的验证环境 |
+| VISE 0.6.0 或更高 | 需要它的 ViceHook 兼容桥；v1.0.1 已在 **VISE 0.9.0** 上实测。确认 runner 根目录里有 `vise_core.dll`，并且 `ViceHook.dll` 在根目录、`compat\` 或 `plugins\` 之一 |
 | runner 有 `plugins\` 文件夹 | 插件就放在这里 |
 
 本插件不包含 VISE 或 VODKA。如果你还没有安装 VISE，请先按 VISE 的说明装好它；没有 VISE 兼容桥时插件不会加载。
@@ -78,9 +78,10 @@
 
 正常日志应该包含：
 ```
-places expanded: 25 of 27 rows now have 99 spot points
+places expanded: 24 of 27 rows now have 99 spot points
 all base garage layouts expanded to 99 spots
 ```
+日志里还会有 `place row 24 id=0xE8E19F36 left at 21 points (...)`：这是有意不扩展的 tower 场景行（避免第五章读档崩溃）。
 真正登记时还会出现：
 ```
 chunking garage id=... with 103 spots
@@ -114,7 +115,7 @@ A：插件不改存档文件，也不会修改其他插件。只在 `<runner>\pl
 A：重新运行一次 `Install.bat` 即可覆盖成最新版本；旧文件会被备份。
 
 **Q：如何确认我安装的是新版？**
-A：看日志里的 `places expanded: 25 of 27 rows now have 99 spot points`。旧版没有这一行。
+A：看日志里的 `places expanded: 24 of 27 rows now have 99 spot points` 和 `all base garage layouts expanded to 99 spots`。旧版没有这一行。
 
 ## 预览（原创示意图，不是游戏截图）
 
